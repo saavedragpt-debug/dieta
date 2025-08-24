@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planificador de Comidas con IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .day-btn.active {
+            background-color: #10B981; /* Emerald-500 */
+            color: white;
+            border-color: #10B981;
+        }
+        .week-btn.active {
+            background-color: #3B82F6; /* Blue-500 */
+            color: white;
+            border-color: #3B82F6;
+        }
+        .meal-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .meal-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        /* Modal and Loader styles */
+        #loader {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /* Simple markdown rendering */
+        #modalContent h1 { font-size: 1.5rem; font-weight: bold; margin-top: 1rem; margin-bottom: 0.5rem; }
+        #modalContent h2 { font-size: 1.25rem; font-weight: bold; margin-top: 0.75rem; margin-bottom: 0.25rem; }
+        #modalContent ul { list-style-type: disc; margin-left: 1.5rem; margin-bottom: 1rem; }
+        #modalContent li { margin-bottom: 0.25rem; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-5xl">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-emerald-600">Planificador de Comidas con IA</h1>
+            <p class="text-lg text-gray-600 mt-2">Tu guía semanal para una alimentación saludable y deliciosa.</p>
+        </header>
+
+        <div class="flex justify-center items-center space-x-2 md:space-x-4 mb-6" id="weekSelector">
+            <button class="week-btn active text-lg font-semibold py-2 px-6 rounded-full shadow-sm bg-white text-blue-500 border border-blue-300 transition-all duration-300" data-week="semana1">Semana 1</button>
+            <button class="week-btn text-lg font-semibold py-2 px-6 rounded-full shadow-sm bg-white text-blue-500 border border-blue-300 transition-all duration-300" data-week="semana2">Semana 2</button>
+        </div>
+
+        <!-- Gemini Feature: Shopping List -->
+        <div class="text-center mb-8">
+            <button id="generateListBtn" class="bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold py-3 px-6 rounded-full shadow-lg hover:scale-105 transition-transform duration-300">
+                ✨ Generar Lista de Compras Semanal
+            </button>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-2 mb-8" id="daySelector">
+            <button class="day-btn active py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="lunes">Lunes</button>
+            <button class="day-btn py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="martes">Martes</button>
+            <button class="day-btn py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="miercoles">Miércoles</button>
+            <button class="day-btn py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="jueves">Jueves</button>
+            <button class="day-btn py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="viernes">Viernes</button>
+            <button class="day-btn py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="sabado">Sábado</button>
+            <button class="day-btn py-2 px-4 rounded-full font-medium bg-white shadow-sm border border-gray-200" data-day="domingo">Domingo</button>
+        </div>
+
+        <!-- Gemini Feature: Recipe Generator -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8 border border-gray-200">
+            <h2 class="text-2xl font-bold text-center text-emerald-600 mb-4">¿No sabes qué cocinar?</h2>
+            <p class="text-center text-gray-600 mb-4">Escribe los ingredientes que tienes y la IA creará una receta para ti.</p>
+            <div class="flex flex-col sm:flex-row gap-4">
+                <input type="text" id="ingredientsInput" placeholder="Ej: pollo, arroz, pimientos" class="flex-grow p-3 border border-gray-300 rounded-full focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                <button id="generateRecipeBtn" class="bg-gradient-to-r from-emerald-500 to-green-600 text-white font-bold py-3 px-6 rounded-full shadow-lg hover:scale-105 transition-transform duration-300">
+                    ✨ Crear Receta
+                </button>
+            </div>
+        </div>
+
+        <div id="mealsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Meal cards will be inserted here by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Modal for Gemini Results -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center p-4 border-b">
+                <h2 id="modalTitle" class="text-2xl font-bold text-gray-800">Resultado de la IA</h2>
+                <button id="closeModalBtn" class="text-gray-500 hover:text-gray-800 text-3xl">&times;</button>
+            </div>
+            <div id="modalContentWrapper" class="p-6 overflow-y-auto">
+                 <div id="loader" class="w-16 h-16 rounded-full border-4 border-gray-200 mx-auto hidden"></div>
+                 <div id="modalContent" class="prose max-w-none"></div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- DATA ---
+        const mealPlans = {
+            semana1: {
+                lunes: {
+                    desayuno: { name: "Revoltillo Energético", ingredients: ["2 huevos + 2 claras", "1 taza de espinacas", "1 rebanada de pan integral", "1/4 de aguacate", "Sal y pimienta"], instructions: "1. Bate los huevos y las claras. 2. Saltea las espinacas en una sartén. 3. Vierte los huevos y cocina hasta que estén a tu gusto. 4. Sirve con la tostada de pan integral y aguacate." },
+                    almuerzo: { name: "Ensalada Potente de Pollo", ingredients: ["150g pechuga de pollo", "Mix de hojas verdes", "1/2 taza de quinoa cocida", "Tomate, pepino", "Aderezo de limón y aceite de oliva"], instructions: "1. Cocina el pollo a la plancha y córtalo en cubos. 2. Mezcla todos los ingredientes en un bowl grande. 3. Aliña justo antes de servir." },
+                    snack: { name: "Yogur Griego con Arándanos", ingredients: ["1 taza de yogur griego natural", "1 puñado de arándanos frescos"], instructions: "1. Simplemente mezcla el yogur con los arándanos en un bowl y disfruta." },
+                    cena: { name: "Salmón al Horno con Vegetales", ingredients: ["150g de salmón", "Espárragos, brócoli", "1/2 camote (batata)", "Aceite de oliva, sal, pimienta"], instructions: "1. Precalienta el horno a 200°C. 2. Coloca el salmón, los vegetales y el camote en una bandeja. 3. Rocía con aceite de oliva, sal y pimienta. 4. Hornea por 20-25 minutos." }
+                },
+                martes: {
+                    desayuno: { name: "Avena Proteica", ingredients: ["1/2 taza de avena", "1/2 scoop de proteína en polvo", "1 taza de leche de almendras", "Fresas, canela"], instructions: "1. Cocina la avena con la leche de almendras. 2. Retira del fuego y mezcla la proteína en polvo. 3. Sirve con fresas frescas y canela." },
+                    almuerzo: { name: "Wrap de Pavo", ingredients: ["1 tortilla integral", "150g de pavo molido", "Lechuga, tomate", "1 cda de hummus"], instructions: "1. Cocina el pavo molido con tus especias favoritas. 2. Calienta la tortilla. 3. Rellena con el pavo, las verduras y el hummus." },
+                    snack: { name: "Puñado de Almendras", ingredients: ["20-25 almendras naturales"], instructions: "1. Disfruta de un snack rápido y crujiente." },
+                    cena: { name: "Lentejas Guisadas con Pollo", ingredients: ["1 plato de lentejas cocidas", "100g de pollo desmenuzado", "Zanahoria, pimiento, cebolla"], instructions: "1. Prepara un guiso de lentejas con abundantes verduras. 2. Añade el pollo desmenuzado previamente cocido. 3. Cocina a fuego lento para integrar los sabores." }
+                },
+                miercoles: {
+                    desayuno: { name: "Batido Post-Entreno", ingredients: ["1 scoop de proteína", "1 taza de leche de almendras", "1/2 plátano congelado", "1 cda de semillas de chía"], instructions: "1. Mezcla todos los ingredientes en una licuadora hasta obtener una consistencia suave." },
+                    almuerzo: { name: "Bowl de Arroz y Carne", ingredients: ["120g de carne magra en cubos", "3/4 taza de arroz integral", "Brócoli al vapor", "Pimientos salteados"], instructions: "1. Saltea la carne con los pimientos. 2. Sirve sobre una base de arroz integral y acompaña con brócoli al vapor." },
+                    snack: { name: "Manzana con Mantequilla de Maní", ingredients: ["1 manzana", "1 cda de mantequilla de maní natural"], instructions: "1. Corta la manzana en rodajas y úntalas con la mantequilla de maní." },
+                    cena: { name: "Pescado Blanco a la Plancha", ingredients: ["180g de merluza o reineta", "Ensalada grande de hojas verdes", "Tomates cherry"], instructions: "1. Cocina el pescado a la plancha con un poco de limón y hierbas. 2. Sirve con una ensalada fresca y abundante." }
+                },
+                 jueves: {
+                    desayuno: { name: "Yogur con Avena y Fruta", ingredients: ["1 taza de yogur griego", "3 cdas de avena cruda", "1/2 durazno en cubos", "Canela"], instructions: "1. Mezcla el yogur con la avena y la canela. 2. Añade el durazno fresco por encima." },
+                    almuerzo: { name: "Sobras Inteligentes de Lentejas", ingredients: ["Porción de lentejas guisadas del martes"], instructions: "1. ¡Calienta y disfruta! Ahorra tiempo y evita desperdiciar comida." },
+                    snack: { name: "Huevo Duro y Aguacate", ingredients: ["1 huevo duro", "1/2 aguacate pequeño", "Pizca de sal"], instructions: "1. Pela el huevo duro y sírvelo junto al aguacate. Un snack completo y saciante." },
+                    cena: { name: "Pollo al Curry con Vegetales", ingredients: ["150g pechuga de pollo", "1/2 taza leche de coco light", "Curry en polvo", "Coliflor, arvejas", "1/2 taza de arroz basmati"], instructions: "1. Saltea el pollo en cubos. 2. Añade las verduras y el curry. 3. Vierte la leche de coco y cocina a fuego lento. 4. Sirve sobre el arroz basmati." }
+                },
+                viernes: {
+                    desayuno: { name: "Tostadas Francesas Fit", ingredients: ["2 rebanadas de pan integral", "1 huevo + 2 claras", "Canela", "Frutos rojos"], instructions: "1. Bate el huevo, las claras y la canela. 2. Remoja el pan en la mezcla. 3. Cocina en una sartén antiadherente por ambos lados. 4. Sirve con frutos rojos." },
+                    almuerzo: { name: "Ensalada de Atún Completa", ingredients: ["1 lata de atún en agua", "1 cda de yogur griego", "Apio y cebolla morada picada", "2 tazas de lechuga", "Galletas integrales"], instructions: "1. Mezcla el atún con el yogur, apio y cebolla. 2. Sirve sobre la lechuga y acompaña con galletas integrales." },
+                    snack: { name: "Batido Rápido de Proteína", ingredients: ["1/2 scoop de proteína", "1 taza de agua o leche"], instructions: "1. Mezcla en un shaker y listo. Ideal para un snack rápido." },
+                    cena: { name: "Noche de Tacos Saludables", ingredients: ["2 tortillas de maíz", "150g carne molida magra", "Lechuga, pico de gallo", "2 cdas de guacamole"], instructions: "1. Cocina la carne molida con sazón de taco. 2. Calienta las tortillas. 3. Arma tus tacos con la carne, verduras y guacamole." }
+                },
+                sabado: {
+                    desayuno: { name: "Panqueques de Avena", ingredients: ["1/2 taza de avena", "2 huevos", "1/2 plátano", "Puñado de berries"], instructions: "1. Licúa la avena, los huevos y el plátano. 2. Vierte porciones de la mezcla en una sartén caliente. 3. Cocina por ambos lados. 4. Sirve con berries." },
+                    almuerzo: { name: "Sopa de Pollo y Verduras", ingredients: ["1 plato grande de sopa casera", "Abundante pollo desmenuzado", "Apio, zanahoria, zapallo"], instructions: "1. Prepara una sopa reconfortante con muchas verduras y pollo. Un almuerzo ligero y nutritivo." },
+                    snack: { name: "Quesillo (Cottage) con Piña", ingredients: ["1/2 taza de quesillo o cottage bajo en grasa", "Trozos de piña fresca"], instructions: "1. Mezcla el quesillo con la piña para un snack dulce y proteico." },
+                    cena: { name: "Hamburguesa Casera", ingredients: ["150g carne magra molida", "1 pan de hamburguesa integral", "Lechuga, tomate, cebolla", "Ensalada para acompañar"], instructions: "1. Forma la hamburguesa y cocínala a la plancha o parrilla. 2. Arma tu hamburguesa en el pan integral con tus vegetales favoritos. 3. Acompaña con una ensalada fresca." }
+                },
+                domingo: {
+                    desayuno: { name: "Omelette de Jamón y Queso", ingredients: ["2 huevos + 2 claras", "1 rebanada de jamón de pavo", "30g de queso bajo en grasa", "Tomates cherry"], instructions: "1. Bate los huevos y claras. 2. Vierte en una sartén caliente. 3. Añade el jamón y el queso, dobla por la mitad y cocina. 4. Sirve con tomates cherry." },
+                    almuerzo: { name: "Charquicán de Pavo", ingredients: ["1 plato de charquicán", "Pavo molido en vez de vacuno"], instructions: "1. Prepara un charquicán tradicional pero usando pavo molido para una versión más ligera y con menos grasa." },
+                    snack: { name: "Edamames al Vapor", ingredients: ["1 taza de edamames en vaina", "Pizca de sal gruesa"], instructions: "1. Cocina los edamames al vapor por 5-7 minutos. 2. Espolvorea con sal y disfruta." },
+                    cena: { name: "Pollo Asado con Vegetales", ingredients: ["1 muslo o 1/4 pechuga de pollo asado", "Pimiento, zapallo italiano, berenjena asados"], instructions: "1. Asa el pollo junto a una gran variedad de vegetales cortados en trozos. 2. Aliña con hierbas como romero y tomillo." }
+                }
+            },
+            semana2: {
+                lunes: {
+                    desayuno: { name: "Tostadas con Huevo y Palta", ingredients: ["2 huevos pochados", "1 rebanada de pan integral", "1/2 aguacate machacado"], instructions: "1. Tuesta el pan. 2. Prepara los huevos pochados o a la plancha. 3. Unta el aguacate en la tostada y coloca los huevos encima." },
+                    almuerzo: { name: "Bowl Mediterráneo de Pollo", ingredients: ["150g pollo en cubos", "1/2 taza de garbanzos cocidos", "Pepino, tomate, aceitunas", "Lechuga", "Aderezo de yogur y limón"], instructions: "1. Cocina el pollo a la plancha. 2. Monta el bowl con una base de lechuga y añade el resto de los ingredientes. 3. Aliña con la salsa de yogur." },
+                    snack: { name: "Naranja y Nueces", ingredients: ["1 naranja mediana", "5-6 nueces enteras"], instructions: "1. Un snack simple que combina fibra, vitamina C y grasas saludables." },
+                    cena: { name: "Pastel de Choclo Fit", ingredients: ["1 porción de pastel de choclo", "Pino de pavo molido", "Pastelera sin azúcar añadida"], instructions: "1. Prepara un pino con pavo molido y aliños. 2. Cubre con una pastelera de choclo casera (maíz molido). 3. Hornea hasta que esté dorado." }
+                },
+                martes: {
+                    desayuno: { name: "Chía Pudding Proteico", ingredients: ["3 cdas de semillas de chía", "1 taza de leche de almendras", "1/2 scoop de proteína", "Frutos rojos"], instructions: "1. La noche anterior, mezcla la chía y la leche. Refrigera. 2. Por la mañana, mezcla la proteína en polvo y sirve con frutos rojos." },
+                    almuerzo: { name: "Salteado de Cerdo y Verduras", ingredients: ["150g lomo de cerdo magro", "Brócoli, pimiento, zanahoria", "Salsa de soya baja en sodio", "3/4 taza de quinoa"], instructions: "1. Corta el cerdo y las verduras en tiras. 2. Saltea todo en un wok o sartén grande. 3. Sirve sobre una cama de quinoa." },
+                    snack: { name: "Yogur Griego Natural", ingredients: ["1 taza de yogur griego natural"], instructions: "1. Un snack alto en proteína para mantenerte saciado." },
+                    cena: { name: "Crema de Zapallo y Lentejas Rojas", ingredients: ["1 plato de crema de zapallo", "1/4 taza de lentejas rojas (crudas)", "2 tostadas integrales"], instructions: "1. Cocina el zapallo y las lentejas rojas juntos hasta que estén blandos, luego licúa. 2. Sirve la crema caliente con tostadas." }
+                },
+                miercoles: {
+                    desayuno: { name: "Batido Verde Energético", ingredients: ["1 scoop de proteína de vainilla", "1 taza de espinacas", "1/2 manzana verde", "1 cda de linaza", "1 taza de agua"], instructions: "1. Licúa todos los ingredientes hasta que la mezcla esté homogénea. Un desayuno lleno de nutrientes." },
+                    almuerzo: { name: "Pescado al Vapor con Puré de Coliflor", ingredients: ["180g de salmón o reineta", "Limón y eneldo", "1 taza de puré de coliflor", "Ensalada verde"], instructions: "1. Cocina el pescado al vapor con rodajas de limón y eneldo. 2. Prepara un puré cremoso con coliflor cocida. 3. Sirve con una ensalada." },
+                    snack: { name: "Bastones de Verdura con Hummus", ingredients: ["Bastones de apio y zanahoria", "2 cdas de hummus"], instructions: "1. Un snack crujiente, fresco y lleno de fibra." },
+                    cena: { name: "Fajitas de Pollo", ingredients: ["150g pollo en tiras", "Pimientos y cebolla en juliana", "2 tortillas integrales", "Lechuga", "Salsa de yogur"], instructions: "1. Saltea el pollo con las verduras. 2. Calienta las tortillas y rellena. 3. Usa salsa de yogur en vez de crema ácida." }
+                },
+                jueves: {
+                    desayuno: { name: "Avena 'Overnight'", ingredients: ["1/2 taza de avena", "1 taza de yogur natural + leche", "Canela", "Trozos de durazno"], instructions: "1. La noche anterior, mezcla avena, yogur y leche. 2. Por la mañana, añade la fruta fresca y canela." },
+                    almuerzo: { name: "Sobras del Salteado de Cerdo", ingredients: ["Porción del salteado del martes"], instructions: "1. ¡Disfruta de un almuerzo delicioso y sin esfuerzo!" },
+                    snack: { name: "Huevo Duro y Tomate", ingredients: ["1 huevo duro", "1 tomate en rodajas", "Orégano"], instructions: "1. Un snack simple, proteico y refrescante." },
+                    cena: { name: "Bistec a lo Pobre Saludable", ingredients: ["150g de bistec magro", "1 huevo a la plancha", "Cebolla caramelizada", "Ensalada mixta"], instructions: "1. Cocina el bistec y el huevo con mínimo aceite. 2. Sirve con la cebolla y una gran ensalada." }
+                },
+                viernes: {
+                    desayuno: { name: "Mugcake de Proteína", ingredients: ["1 scoop de proteína de chocolate", "1 huevo", "Chorrito de leche", "1/2 cdta polvos de hornear"], instructions: "1. Mezcla todo en una taza apta para microondas. 2. Cocina por 1-2 minutos. ¡Un queque instantáneo!" },
+                    almuerzo: { name: "Ensalada César con Pollo Fit", ingredients: ["150g pollo a la plancha", "Lechuga costina", "Crutones integrales", "Aderezo de yogur griego"], instructions: "1. Prepara un aderezo mezclando yogur, un poco de mostaza, limón y anchoas (opcional). 2. Mezcla con la lechuga y el pollo." },
+                    snack: { name: "Pera y Queso", ingredients: ["1 pera pequeña", "2 láminas de queso bajo en grasa"], instructions: "1. Una combinación clásica de dulce y salado." },
+                    cena: { name: "Noche de Pizza Casera", ingredients: ["1 base de pizza integral o de coliflor", "Salsa de tomate", "150g pollo desmenuzado", "Champiñones", "Queso bajo en grasa"], instructions: "1. Arma tu pizza con ingredientes saludables. 2. Hornea hasta que la base esté crujiente y el queso derretido." }
+                },
+                sabado: {
+                    desayuno: { name: "Brunch Relajado", ingredients: ["Revoltillo de 2 huevos con champiñones", "1 rebanada de jamón de pavo", "1/2 aguacate"], instructions: "1. Disfruta de un desayuno de fin de semana completo y sin apuros." },
+                    almuerzo: { name: "Ceviche de Reineta", ingredients: ["1 bowl de ceviche fresco", "1/2 camote cocido"], instructions: "1. Prepara el ceviche marinando el pescado en jugo de limón con cebolla, pimiento y cilantro. 2. Sirve con camote para un toque dulce." },
+                    snack: { name: "Mix de Frutos Secos", ingredients: ["1 puñado de almendras, nueces y maní"], instructions: "1. Un snack energético ideal para la tarde." },
+                    cena: { name: "Lasaña de Berenjenas", ingredients: ["Láminas de berenjena", "Carne molida magra", "Salsa de tomate casera", "Queso para gratinar"], instructions: "1. Usa láminas de berenjena asadas en lugar de pasta. 2. Monta la lasaña en capas y hornea." }
+                },
+                domingo: {
+                    desayuno: { name: "Yogur con Frutas y Granola", ingredients: ["1 taza de yogur griego", "1/2 taza de mix de frutas", "2 cdas de granola sin azúcar"], instructions: "1. Un desayuno rápido, crujiente y delicioso." },
+                    almuerzo: { name: "Pollo Arvejado con Arroz", ingredients: ["1 porción de pollo arvejado", "3/4 taza de arroz"], instructions: "1. Disfruta de un plato casero clásico, cuidando la porción de arroz." },
+                    snack: { name: "Batido de Frutas", ingredients: ["1/2 plátano", "Puñado de frambuesas", "1 taza de leche de almendras"], instructions: "1. Licúa todo para un snack refrescante." },
+                    cena: { name: "Tomates Rellenos de Atún", ingredients: ["2 tomates grandes", "1 lata de atún", "Cebolla picada", "1 cda de mayonesa light", "Queso para gratinar"], instructions: "1. Rellena los tomates ahuecados con la mezcla de atún. 2. Cubre con queso y gratina en el horno." }
+                }
+            }
+        };
+
+        // --- STATE & SELECTORS ---
+        let currentWeek = 'semana1';
+        let currentDay = 'lunes';
+
+        const weekSelector = document.getElementById('weekSelector');
+        const daySelector = document.getElementById('daySelector');
+        const mealsContainer = document.getElementById('mealsContainer');
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalContent = document.getElementById('modalContent');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const loader = document.getElementById('loader');
+        const generateRecipeBtn = document.getElementById('generateRecipeBtn');
+        const ingredientsInput = document.getElementById('ingredientsInput');
+        const generateListBtn = document.getElementById('generateListBtn');
+
+        const mealTitles = { desayuno: "Desayuno", almuerzo: "Almuerzo", snack: "Snack", cena: "Cena" };
+        const mealIcons = {
+            desayuno: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`,
+            almuerzo: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0c-.454-.303-.977-.454-1.5-.454V5.454c0-.523.151-1.046.454-1.5a2.704 2.704 0 013 0 2.704 2.704 0 003 0 2.704 2.704 0 013 0 2.704 2.704 0 003 0c.303.454.454.977.454 1.5v10.092zM12 12a3 3 0 100-6 3 3 0 000 6z" /></svg>`,
+            snack: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547a2 2 0 00-.547 1.806l.477 2.387a6 6 0 00.517 3.86l.158.318a6 6 0 00.517 3.86l2.387.477a2 2 0 001.806-.547a2 2 0 00.547-1.806l-.477-2.387a6 6 0 00-.517-3.86l-.158-.318a6 6 0 00-.517-3.86l-2.387-.477zM12 12a3 3 0 100-6 3 3 0 000 6z" /></svg>`,
+            cena: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>`
+        };
+
+        // --- FUNCTIONS ---
+        
+        /**
+         * Calls the Gemini API with a given prompt.
+         * @param {string} prompt The prompt to send to the model.
+         * @returns {Promise<string>} The response text from the model.
+         */
+        async function callGemini(prompt) {
+            loader.classList.remove('hidden');
+            modalContent.classList.add('hidden');
+
+            // IMPORTANT: Replace with your own API key
+            const apiKey = "AIzaSyCsv4Po0heGzU4P8XOMh3oP9FXpNcwgcD0";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: prompt }] }]
+            };
+
+            let response;
+            let retries = 3;
+            let delay = 1000;
+
+            while (retries > 0) {
+                try {
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        loader.classList.add('hidden');
+                        modalContent.classList.remove('hidden');
+                        
+                        if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts.length > 0) {
+                           return result.candidates[0].content.parts[0].text;
+                        } else {
+                           return "No se pudo obtener una respuesta válida de la IA.";
+                        }
+                    } else if (response.status === 429 || response.status >= 500) {
+                        // Throttling or server error, retry with backoff
+                        retries--;
+                        if (retries === 0) throw new Error(`Server error after multiple retries: ${response.status}`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; // Exponential backoff
+                    } else {
+                        // Other client-side error
+                        throw new Error(`Error en la API: ${response.status}`);
+                    }
+                } catch (error) {
+                    retries--;
+                    if (retries === 0) {
+                       console.error('Error calling Gemini API:', error);
+                       loader.classList.add('hidden');
+                       modalContent.classList.remove('hidden');
+                       return `Error al contactar la IA. Por favor, inténtalo de nuevo más tarde. Detalle: ${error.message}`;
+                    }
+                     await new Promise(resolve => setTimeout(resolve, delay));
+                     delay *= 2;
+                }
+            }
+        }
+
+        function displayMeals() {
+            mealsContainer.innerHTML = '';
+            const meals = mealPlans[currentWeek][currentDay];
+            for (const mealType in meals) {
+                const meal = meals[mealType];
+                const card = document.createElement('div');
+                card.className = 'meal-card bg-white rounded-xl shadow-lg overflow-hidden p-6 flex flex-col';
+                let ingredientsList = meal.ingredients.map(ing => `<li class="text-gray-600">${ing}</li>`).join('');
+                
+                card.innerHTML = `
+                    <div class="flex-grow">
+                        <div class="flex items-center mb-4">
+                            ${mealIcons[mealType]}
+                            <h3 class="text-xl font-bold text-gray-800">${mealTitles[mealType]}</h3>
+                        </div>
+                        <h4 class="text-lg font-semibold text-emerald-600 mb-3">${meal.name}</h4>
+                        <div>
+                            <h5 class="font-semibold mb-2">Ingredientes:</h5>
+                            <ul class="list-disc list-inside space-y-1 mb-4">${ingredientsList}</ul>
+                            <h5 class="font-semibold mb-2">Preparación:</h5>
+                            <p class="text-gray-600">${meal.instructions}</p>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-200 text-center">
+                        <button class="analyze-btn bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-2 px-4 rounded-full transition-colors duration-300 w-full">
+                            ✨ Analizar Nutrición
+                        </button>
+                    </div>
+                `;
+                
+                card.querySelector('.analyze-btn').addEventListener('click', () => {
+                    const prompt = `Eres un nutricionista. Proporciona una estimación nutricional (calorías, proteínas, carbohidratos, y grasas) para la siguiente comida: "${meal.name}" que contiene los siguientes ingredientes: ${meal.ingredients.join(', ')}. Formatea la respuesta en Markdown como una lista simple y clara.`;
+                    showModal(`Análisis Nutricional: ${meal.name}`, callGemini(prompt));
+                });
+
+                mealsContainer.appendChild(card);
+            }
+        }
+
+        function showModal(title, contentPromise) {
+            modalTitle.textContent = title;
+            modalContent.innerHTML = ''; // Clear previous content
+            loader.classList.remove('hidden');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            contentPromise.then(content => {
+                // Basic Markdown to HTML conversion
+                let htmlContent = content
+                    .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+                    .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+                    .replace(/\* \s*(.*$)/gim, '<li>$1</li>')
+                    .replace(/(\r\n|\n|\r)/gm, '<br>');
+                
+                // Wrap list items in <ul>
+                htmlContent = htmlContent.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
+
+
+                modalContent.innerHTML = htmlContent;
+                loader.classList.add('hidden');
+            }).catch(error => {
+                modalContent.innerHTML = `<p class="text-red-500">${error}</p>`;
+                loader.classList.add('hidden');
+            });
+        }
+
+        function hideModal() {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // --- EVENT LISTENERS ---
+        weekSelector.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                currentWeek = e.target.dataset.week;
+                document.querySelectorAll('.week-btn').forEach(btn => btn.classList.remove('active'));
+                e.target.classList.add('active');
+                displayMeals();
+            }
+        });
+
+        daySelector.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                currentDay = e.target.dataset.day;
+                document.querySelectorAll('.day-btn').forEach(btn => btn.classList.remove('active'));
+                e.target.classList.add('active');
+                displayMeals();
+            }
+        });
+
+        closeModalBtn.addEventListener('click', hideModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                hideModal();
+            }
+        });
+
+        generateRecipeBtn.addEventListener('click', () => {
+            const ingredients = ingredientsInput.value;
+            if (!ingredients.trim()) {
+                alert('Por favor, ingresa al menos un ingrediente.');
+                return;
+            }
+            const prompt = `Eres un nutricionista experto. Crea una receta saludable, deliciosa y fácil de preparar usando los siguientes ingredientes: ${ingredients}. La receta debe ser apropiada para una persona que busca perder peso. Formatea la respuesta en Markdown con un título para el nombre de la receta, una sección de "Ingredientes" con una lista, y una sección de "Instrucciones" con los pasos numerados.`;
+            showModal('Receta Sugerida', callGemini(prompt));
+        });
+
+        generateListBtn.addEventListener('click', () => {
+            const weekPlan = mealPlans[currentWeek];
+            let allIngredients = [];
+            for (const day in weekPlan) {
+                for (const mealType in weekPlan[day]) {
+                    allIngredients.push(...weekPlan[day][mealType].ingredients);
+                }
+            }
+            
+            const prompt = `Eres un asistente de compras. Organiza la siguiente lista de ingredientes en una lista de compras para el supermercado. Combina los duplicados y agrupa los artículos por categorías comunes (ej: Frutas y Verduras, Carnes y Pescados, Lácteos y Huevos, Despensa, Panadería, Congelados). Formatea la respuesta en Markdown, usando títulos para cada categoría. La lista es: ${allIngredients.join(', ')}.`;
+            showModal(`Lista de Compras - ${currentWeek === 'semana1' ? 'Semana 1' : 'Semana 2'}`, callGemini(prompt));
+        });
+
+        // --- INITIAL DISPLAY ---
+        displayMeals();
+    </script>
+</body>
+</html>
